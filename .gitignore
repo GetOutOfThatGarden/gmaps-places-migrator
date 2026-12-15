@@ -3,6 +3,7 @@ data/
 logs/
 progress.json
 failed.json
+failed-places.csv
 *.zip
 /*takeout*
 .DS_Store

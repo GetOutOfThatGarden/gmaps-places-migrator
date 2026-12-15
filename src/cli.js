@@ -2,7 +2,8 @@
 import { parseArgs } from "node:util";
 import { loadTakeout } from "./lib/takeout.js";
 import { buildPlan } from "./lib/plan.js";
-import { isDone, loadProgress, markDone, markFailed, saveProgress } from "./lib/progress.js";
+import { writeFileSync } from "node:fs";
+import { isDone, loadProgress, markDone, markFailed, progressKey, saveProgress } from "./lib/progress.js";
 import { parseSavedPanel, sharedTargetCollisions } from "./lib/savedPanel.js";
 import { connectToChrome, createListInPanel, openMapsTab, openSavedPanel, savePlaceToList } from "./browser/maps.js";
 
@@ -14,6 +15,7 @@ Usage:
   node src/cli.js preflight [--port 9222]
   node src/cli.js create-lists [--list <name>] [--port 9222]
   node src/cli.js import [--old data/old] [--new data/new] [options]
+  node src/cli.js export-failures [--out failed-places.csv]
 
 Import options:
   --list <name>     Only process one source list (case-insensitive)
@@ -155,6 +157,40 @@ async function runPreflight(plan) {
   }
 
   return { entries, collisions };
+}
+
+function csvCell(value) {
+  const text = String(value ?? "");
+  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+async function runExportFailures() {
+  const { plan } = loadPlan();
+  const progress = loadProgress(values.progress);
+  const rows = [];
+
+  const collect = (listName, places) => {
+    for (const place of places) {
+      const failed = progress.failed[progressKey(listName, place.key)];
+      if (!failed) continue;
+      rows.push({ list: listName, title: place.title, url: place.url, note: place.note, reason: failed.reason });
+    }
+  };
+
+  for (const list of plan.lists) collect(list.name, list.places);
+  collect("Starred places", plan.starred.places);
+
+  const file = values.out ?? "failed-places.csv";
+  const header = "list,title,url,note,reason\n";
+  writeFileSync(
+    file,
+    header + rows.map((row) => [row.list, row.title, row.url, row.note, row.reason].map(csvCell).join(",")).join("\n") + "\n"
+  );
+
+  const byReason = {};
+  for (const row of rows) byReason[row.reason] = (byReason[row.reason] ?? 0) + 1;
+  console.log(`Wrote ${rows.length} failed places to ${file}`);
+  for (const [reason, count] of Object.entries(byReason)) console.log(`  ${count} × ${reason}`);
 }
 
 async function runCreateLists() {
@@ -299,6 +335,8 @@ async function main() {
     await runPreflight(loadPlan().plan);
   } else if (command === "create-lists") {
     await runCreateLists();
+  } else if (command === "export-failures") {
+    await runExportFailures();
   } else if (command === "import") {
     await runImport();
   } else {
