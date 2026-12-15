@@ -1,0 +1,8 @@
+node_modules/
+data/
+logs/
+progress.json
+failed.json
+*.zip
+/*takeout*
+.DS_Store

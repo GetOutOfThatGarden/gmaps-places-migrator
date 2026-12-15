@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util";
+import { loadTakeout } from "./lib/takeout.js";
+import { buildPlan } from "./lib/plan.js";
+import { isDone, loadProgress, markDone, markFailed, saveProgress } from "./lib/progress.js";
+import { connectToChrome, openMapsTab, savePlaceToList } from "./browser/maps.js";
+
+const HELP = `gmaps-places-migrator
+
+Usage:
+  node src/cli.js check [--port 9222]
+  node src/cli.js plan [--old data/old] [--new data/new]
+  node src/cli.js import [--old data/old] [--new data/new] [options]
+
+Import options:
+  --list <name>     Only process one source list (case-insensitive)
+  --limit <n>       Stop after n places (useful for a pilot run)
+  --dry-run         Print what would be done without opening Chrome
+  --port <n>        Chrome remote debugging port (default 9222)
+  --progress <f>    Checkpoint file (default progress.json)
+  --retries <n>     Retries per place (default 2)
+  --delay <ms>      Base delay between places (default 2500)
+  --create <bool>   Create missing lists automatically (default true)
+  --verbose         Print each place as it is processed
+`;
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    old: { type: "string", default: "data/old" },
+    new: { type: "string", default: "data/new" },
+    list: { type: "string" },
+    limit: { type: "string" },
+    "dry-run": { type: "boolean", default: false },
+    port: { type: "string", default: "9222" },
+    progress: { type: "string", default: "progress.json" },
+    retries: { type: "string", default: "2" },
+    delay: { type: "string", default: "2500" },
+    create: { type: "string", default: "true" },
+    verbose: { type: "boolean", default: false },
+    help: { type: "boolean", default: false },
+  },
+});
+
+const command = positionals[0] ?? "help";
+const pad = (value, width) => String(value).padEnd(width).slice(0, width);
+const truncate = (value, width) => (value.length > width ? `${value.slice(0, width - 1)}…` : value);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function loadPlan() {
+  const oldData = loadTakeout(values.old);
+  const currentData = loadTakeout(values.new);
+  return { oldData, currentData, plan: buildPlan({ old: oldData, current: currentData }) };
+}
+
+function printPlan(plan) {
+  console.log(
+    `${pad("LIST", 30)}${pad("TARGET", 24)}${pad("IMPORT", 8)}${pad("SAVED", 7)}${pad("NOTE", 6)}${pad("CNFL", 6)}${pad("LINK", 6)}`
+  );
+  console.log("─".repeat(87));
+
+  const totals = { import: 0, "already-saved": 0, "add-note": 0, "note-conflict": 0, "unsupported-link": 0 };
+  for (const list of plan.lists) {
+    for (const key of Object.keys(totals)) totals[key] += list.stats[key];
+    console.log(
+      `${pad(list.name, 30)}${pad(list.targetList ?? "(create)", 24)}${pad(list.stats.import, 8)}${pad(list.stats["already-saved"], 7)}${pad(list.stats["add-note"], 6)}${pad(list.stats["note-conflict"], 6)}${pad(list.stats["unsupported-link"], 6)}`
+    );
+  }
+
+  console.log("─".repeat(87));
+  console.log(
+    `${pad("TOTAL", 54)}${pad(totals.import, 8)}${pad(totals["already-saved"], 7)}${pad(totals["add-note"], 6)}${pad(totals["note-conflict"], 6)}${pad(totals["unsupported-link"], 6)}`
+  );
+
+  const starred = plan.starred;
+  console.log(
+    `\nStarred places → ${starred.targetList}: import ${starred.stats.import}, already saved ${starred.stats["already-saved"]}, add note ${starred.stats["add-note"]}, conflicts ${starred.stats["note-conflict"]}, links ${starred.stats["unsupported-link"]}`
+  );
+
+  const collisions = plan.lists.filter((list) => list.mergeConflicts.length);
+  if (collisions.length) {
+    console.log("\nMerged duplicate notes inside a list:");
+    for (const list of collisions) {
+      for (const conflict of list.mergeConflicts.slice(0, 3)) {
+        console.log(`  ${list.name}: ${truncate(conflict.title || conflict.key, 40)} (${conflict.notes.length} notes)`);
+      }
+    }
+  }
+}
+
+async function runCheck() {
+  const browser = await connectToChrome(Number(values.port));
+  const version = browser.version();
+  const contexts = browser.contexts();
+  const pages = contexts.flatMap((context) => context.pages());
+  console.log(`Connected to Chrome ${version} on port ${values.port}`);
+  console.log(`Contexts: ${contexts.length}, tabs: ${pages.length}`);
+  for (const page of pages.slice(0, 10)) console.log(`  - ${page.url()}`);
+  await browser.close();
+}
+
+async function runImport() {
+  const { plan } = loadPlan();
+  printPlan(plan);
+
+  const limit = values.limit ? Number(values.limit) : Infinity;
+  const retries = Number(values.retries);
+  const delay = Number(values.delay);
+  const createList = values.create !== "false";
+
+  const queue = [];
+  for (const list of plan.lists) {
+    if (values.list && list.name.toLowerCase() !== values.list.toLowerCase()) continue;
+    const target = list.targetList ?? list.name;
+    for (const place of list.places) {
+      if (place.status === "import" || place.status === "add-note") {
+        queue.push({ listName: list.name, targetList: target, place });
+      }
+    }
+  }
+  for (const place of plan.starred.places) {
+    if (place.status === "import" || place.status === "add-note") {
+      queue.push({ listName: "Starred places", targetList: "Starred places", place });
+    }
+  }
+
+  const progress = loadProgress(values.progress);
+  const todo = queue.filter((item) => !isDone(progress, item.listName, item.place.key));
+  console.log(`\nPlaces to process: ${todo.length} (already done: ${queue.length - todo.length})\n`);
+
+  if (values["dry-run"]) {
+    const shown = Math.min(limit, 10);
+    for (const item of todo.slice(0, shown)) {
+      console.log(`would import: ${truncate(item.place.title || item.place.url, 60)} → ${item.targetList}`);
+    }
+    if (todo.length > shown) console.log(`... and ${todo.length - shown} more`);
+    return;
+  }
+
+  if (!todo.length) return;
+
+  const browser = await connectToChrome(Number(values.port));
+  const page = await openMapsTab(browser);
+
+  let processed = 0;
+  const counts = {};
+
+  try {
+    for (const item of todo) {
+      if (processed >= limit) break;
+
+      const { listName, targetList, place } = item;
+      const label = truncate(place.title || place.url, 45);
+      let result = { status: "failed", reason: "no attempt" };
+
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          result = await savePlaceToList(page, {
+            url: place.url,
+            listName: targetList,
+            note: place.note,
+            createList,
+          });
+        } catch (error) {
+          result = { status: "failed", reason: error.message.split("\n")[0] };
+        }
+        if (result.status !== "failed") break;
+        await sleep(2000 * (attempt + 1));
+      }
+
+      if (result.status === "failed" || result.status === "skipped") {
+        markFailed(progress, listName, place.key, result.reason ?? result.status);
+      } else {
+        markDone(progress, listName, place.key, result.status);
+      }
+      saveProgress(values.progress, progress);
+
+      processed++;
+      counts[result.status] = (counts[result.status] ?? 0) + 1;
+      const suffix = result.reason ? ` (${truncate(result.reason, 60)})` : "";
+      console.log(`[${processed}/${Math.min(todo.length, limit)}] ${pad(targetList, 24)} ${pad(result.status, 14)} ${label}${suffix}`);
+
+      if (values.verbose && result.current) console.log(`    existing note: ${truncate(result.current, 80)}`);
+      await sleep(delay + Math.floor(Math.random() * 1000));
+    }
+  } finally {
+    await page.close();
+    await browser.close();
+  }
+
+  console.log("\nSummary:");
+  for (const [status, count] of Object.entries(counts)) console.log(`  ${pad(status, 16)} ${count}`);
+  console.log(`\nCheckpoint: ${values.progress} (rerun to resume)`);
+}
+
+async function main() {
+  if (values.help || command === "help") {
+    console.log(HELP);
+  } else if (command === "check") {
+    await runCheck();
+  } else if (command === "plan") {
+    printPlan(loadPlan().plan);
+  } else if (command === "import") {
+    await runImport();
+  } else {
+    console.error(`Unknown command: ${command}\n`);
+    console.log(HELP);
+    process.exitCode = 1;
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(`\nError: ${error.message.split("\n")[0]}`);
+  if (/ECONNREFUSED|connect|context/i.test(error.message)) {
+    console.error(
+      `Could not reach Chrome on port ${values.port}. Start it with:\n` +
+        `  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=${values.port} --user-data-dir="$HOME/.gmaps-migration-chrome"\n` +
+        `and log in to the target Google account in that window. See README.md.`
+    );
+  }
+  process.exitCode = 1;
+}

@@ -1,0 +1,17 @@
+{
+  "name": "gmaps-places-migrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Migrate Google Maps saved lists between Google accounts using Takeout exports and Chrome CDP automation",
+  "scripts": {
+    "test": "node --test",
+    "check": "node src/cli.js check",
+    "plan": "node src/cli.js plan",
+    "import": "node src/cli.js import"
+  },
+  "dependencies": {
+    "csv-parse": "^7.0.3",
+    "playwright-core": "^1.66.0"
+  }
+}
