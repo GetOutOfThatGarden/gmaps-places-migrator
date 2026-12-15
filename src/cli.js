@@ -4,7 +4,7 @@ import { loadTakeout } from "./lib/takeout.js";
 import { buildPlan } from "./lib/plan.js";
 import { isDone, loadProgress, markDone, markFailed, saveProgress } from "./lib/progress.js";
 import { parseSavedPanel, sharedTargetCollisions } from "./lib/savedPanel.js";
-import { connectToChrome, openMapsTab, openSavedPanel, savePlaceToList } from "./browser/maps.js";
+import { connectToChrome, createListInPanel, openMapsTab, openSavedPanel, savePlaceToList } from "./browser/maps.js";
 
 const HELP = `gmaps-places-migrator
 
@@ -12,6 +12,7 @@ Usage:
   node src/cli.js check [--port 9222]
   node src/cli.js plan [--old data/old] [--new data/new]
   node src/cli.js preflight [--port 9222]
+  node src/cli.js create-lists [--list <name>] [--port 9222]
   node src/cli.js import [--old data/old] [--new data/new] [options]
 
 Import options:
@@ -153,6 +154,32 @@ async function runPreflight(plan) {
   return { entries, collisions };
 }
 
+async function runCreateLists() {
+  const { plan } = loadPlan();
+  let missing = plan.lists.filter((list) => !list.targetList).map((list) => list.name);
+  if (values.list) missing = missing.filter((name) => name.toLowerCase() === values.list.toLowerCase());
+
+  if (!missing.length) {
+    console.log("All lists already exist in the target account.");
+    return;
+  }
+
+  console.log(`Creating ${missing.length} list(s) in the target account...`);
+  const browser = await connectToChrome(Number(values.port));
+  const page = await openMapsTab(browser);
+  try {
+    await openSavedPanel(page);
+    for (const name of missing) {
+      await createListInPanel(page, name);
+      const found = await page.getByText(name, { exact: true }).count();
+      console.log(`${found ? "created " : "UNVERIFIED"} ${name}`);
+    }
+  } finally {
+    await page.close();
+    await browser.close();
+  }
+}
+
 async function runImport() {
   const { plan } = loadPlan();
   printPlan(plan);
@@ -231,7 +258,7 @@ async function runImport() {
         await sleep(2000 * (attempt + 1));
       }
 
-      if (result.status === "failed" || result.status === "skipped") {
+      if (["failed", "skipped", "note-missing"].includes(result.status)) {
         markFailed(progress, listName, place.key, result.reason ?? result.status);
       } else {
         markDone(progress, listName, place.key, result.status);
@@ -265,6 +292,8 @@ async function main() {
     printPlan(loadPlan().plan);
   } else if (command === "preflight") {
     await runPreflight(loadPlan().plan);
+  } else if (command === "create-lists") {
+    await runCreateLists();
   } else if (command === "import") {
     await runImport();
   } else {

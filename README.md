@@ -61,6 +61,9 @@ node src/cli.js check
 # Gate: make sure no target list is a shared/followed list owned elsewhere
 node src/cli.js preflight
 
+# Create the target lists up front (import can also create them on demand)
+node src/cli.js create-lists
+
 # Pilot: a few places from one list
 node src/cli.js import --list "Bars" --limit 3
 
@@ -91,6 +94,7 @@ The final `plan` columns are: `IMPORT` (to save), `SAVED` (already there), `NOTE
 
 - **Shared lists:** a list shared from the old account is owned by the old account. Before importing, leave/unfollow those lists in the new account (three-dot menu → *Leave list*; never *Delete list*, which can delete the owner's list). `preflight` lists every visible list as Shared/Private/Followed and blocks the import on collisions.
 - Some saved entries are not places (Instagram posts, articles) → skipped as `LINK`.
+- Notes are written right after a place is saved. If a place already exists in the target, Google's note editor is not available from the place popup, so its note is skipped (reported as `already-saved`); edit those few by hand from the list view.
 - Google may throttle heavy saving. The default delay is deliberately conservative; run in batches of a few hundred places.
 - The Maps UI changes over time; selectors may need updating.
 - **Keep the old account.** Don't delete it: reviews and originals live there.
