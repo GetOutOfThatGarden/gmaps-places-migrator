@@ -58,6 +58,35 @@ export async function createListInPanel(page, listName) {
   await page.waitForTimeout(1500);
 }
 
+async function savedPanelVisible(page) {
+  return page
+    .getByText("New list", { exact: true })
+    .first()
+    .waitFor({ state: "visible", timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+}
+
+async function clickSavedRailItem(page) {
+  await page
+    .getByText("Saved", { exact: true })
+    .first()
+    .waitFor({ state: "visible", timeout: 15_000 })
+    .catch(() => {});
+
+  let trigger = page.locator('button[aria-label="Saved"], a[aria-label="Saved"]').first();
+  if (!(await trigger.count())) {
+    trigger = page.locator("button").filter({ hasText: /^\s*Saved\s*$/ }).first();
+  }
+  if (!(await trigger.count())) {
+    const savedText = page.getByText("Saved", { exact: true }).first();
+    if (!(await savedText.count())) throw new Error('could not find the "Saved" control in Google Maps');
+    const button = savedText.locator("xpath=ancestor-or-self::button[1]");
+    trigger = (await button.count()) ? button : savedText;
+  }
+  await trigger.click();
+}
+
 /** Open Google Maps and the Saved panel, then return the panel's visible text. */
 export async function openSavedPanel(page) {
   await page.goto("https://www.google.com/maps?hl=en", { waitUntil: "domcontentloaded", timeout: 45_000 });
@@ -66,22 +95,15 @@ export async function openSavedPanel(page) {
     throw new Error("Google consent screen - accept it once in the Chrome window");
   }
 
-  const panelOpen = await page.getByText("New list", { exact: true }).count();
-  if (!panelOpen) {
-    let trigger = page.locator('button[aria-label="Saved"], a[aria-label="Saved"]').first();
-    if (!(await trigger.count())) {
-      trigger = page.locator("button").filter({ hasText: /Saved/ }).first();
+  if (!(await savedPanelVisible(page))) {
+    await clickSavedRailItem(page);
+    if (!(await savedPanelVisible(page))) {
+      await page.getByText("Saved", { exact: true }).first().click({ force: true }).catch(() => {});
+      if (!(await savedPanelVisible(page))) throw new Error("could not open the Saved panel");
     }
-    if (!(await trigger.count())) throw new Error('could not find the "Saved" button in Google Maps');
-    await trigger.click();
   }
 
-  await page
-    .getByText("New list", { exact: true })
-    .first()
-    .waitFor({ state: "visible", timeout: 15_000 })
-    .catch(() => {});
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(800);
   return page.locator("body").innerText();
 }
 

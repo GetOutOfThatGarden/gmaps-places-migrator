@@ -135,10 +135,11 @@ async function runPreflight(plan) {
   const entries = parseSavedPanel(text);
   const collisions = sharedTargetCollisions(names, entries);
 
-  console.log("Lists visible in the target account:");
   if (!entries.length) {
-    console.log("  (none read - is the Saved panel open in the Chrome window?)");
+    throw new Error("could not read any list from the Saved panel - refusing to import unverified");
   }
+
+  console.log("Lists visible in the target account:");
   for (const entry of entries) {
     const count = entry.count === null ? "" : ` (${entry.count})`;
     console.log(`  ${pad(entry.visibility, 9)} ${entry.name}${count}`);
