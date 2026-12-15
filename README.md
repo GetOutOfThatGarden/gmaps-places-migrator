@@ -95,6 +95,7 @@ The final `plan` columns are: `IMPORT` (to save), `SAVED` (already there), `NOTE
 - **Shared lists:** a list shared from the old account is owned by the old account. Before importing, leave/unfollow those lists in the new account (three-dot menu → *Leave list*; never *Delete list*, which can delete the owner's list). `preflight` lists every visible list as Shared/Private/Followed and blocks the import on collisions.
 - Some saved entries are not places (Instagram posts, articles) → skipped as `LINK`.
 - Notes are written right after a place is saved. If a place already exists in the target, Google's note editor is not available from the place popup, so its note is skipped (reported as `already-saved`); edit those few by hand from the list view.
+- **Starred places cannot hold notes in Google Maps.** Starred Takeout comments are only preserved if those places are imported into a normal list instead (`--skip-starred` skips them entirely).
 - Google may throttle heavy saving. The default delay is deliberately conservative; run in batches of a few hundred places.
 - The Maps UI changes over time; selectors may need updating.
 - **Keep the old account.** Don't delete it: reviews and originals live there.

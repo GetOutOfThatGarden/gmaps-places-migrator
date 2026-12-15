@@ -20,6 +20,7 @@ Import options:
   --limit <n>       Stop after n places (useful for a pilot run)
   --dry-run         Print what would be done without opening Chrome
   --skip-preflight  Do not check for shared/followed list name collisions
+  --skip-starred    Do not import starred places (they cannot hold notes)
   --port <n>        Chrome remote debugging port (default 9222)
   --progress <f>    Checkpoint file (default progress.json)
   --retries <n>     Retries per place (default 2)
@@ -37,6 +38,7 @@ const { values, positionals } = parseArgs({
     limit: { type: "string" },
     "dry-run": { type: "boolean", default: false },
     "skip-preflight": { type: "boolean", default: false },
+    "skip-starred": { type: "boolean", default: false },
     port: { type: "string", default: "9222" },
     progress: { type: "string", default: "progress.json" },
     retries: { type: "string", default: "2" },
@@ -199,9 +201,11 @@ async function runImport() {
       }
     }
   }
-  for (const place of plan.starred.places) {
-    if (place.status === "import" || place.status === "add-note") {
-      queue.push({ listName: "Starred places", targetList: "Starred places", place });
+  if (!values["skip-starred"]) {
+    for (const place of plan.starred.places) {
+      if (place.status === "import" || place.status === "add-note") {
+        queue.push({ listName: "Starred places", targetList: "Starred places", place });
+      }
     }
   }
 
