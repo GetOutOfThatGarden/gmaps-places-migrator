@@ -58,12 +58,17 @@ node src/cli.js plan
 # Verify the Chrome connection
 node src/cli.js check
 
+# Gate: make sure no target list is a shared/followed list owned elsewhere
+node src/cli.js preflight
+
 # Pilot: a few places from one list
 node src/cli.js import --list "Bars" --limit 3
 
 # Full run (safe to interrupt; rerun to resume)
 node src/cli.js import
 ```
+
+`import` runs the preflight automatically and refuses to start while a list name collides with a shared or followed list (`--skip-preflight` bypasses it).
 
 Useful options: `--dry-run`, `--list <name>`, `--limit <n>`, `--delay <ms>`, `--retries <n>`, `--create false`, `--progress <file>`, `--port <n>`.
 
@@ -84,7 +89,7 @@ The final `plan` columns are: `IMPORT` (to save), `SAVED` (already there), `NOTE
 
 ## Caveats
 
-- **Shared lists:** a list shared from the old account is owned by the old account. Don't share old lists into the new account during migration; if a same-named shared list exists, the importer could write into it. Pilot with `--list` first.
+- **Shared lists:** a list shared from the old account is owned by the old account. Before importing, leave/unfollow those lists in the new account (three-dot menu → *Leave list*; never *Delete list*, which can delete the owner's list). `preflight` lists every visible list as Shared/Private/Followed and blocks the import on collisions.
 - Some saved entries are not places (Instagram posts, articles) → skipped as `LINK`.
 - Google may throttle heavy saving. The default delay is deliberately conservative; run in batches of a few hundred places.
 - The Maps UI changes over time; selectors may need updating.

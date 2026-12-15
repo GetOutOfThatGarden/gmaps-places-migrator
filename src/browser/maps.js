@@ -28,6 +28,30 @@ function isConsentUrl(url) {
   return /consent\.(google|youtube)\./.test(url);
 }
 
+/** Open Google Maps and the Saved panel, then return the panel's visible text. */
+export async function openSavedPanel(page) {
+  await page.goto("https://www.google.com/maps?hl=en", { waitUntil: "domcontentloaded", timeout: 45_000 });
+
+  if (isConsentUrl(page.url())) {
+    throw new Error("Google consent screen - accept it once in the Chrome window");
+  }
+
+  const panelOpen = await page.getByText("New list", { exact: true }).count();
+  if (!panelOpen) {
+    const saved = page.locator('button[aria-label="Saved"], a[aria-label="Saved"]').first();
+    if (await saved.count()) {
+      await saved.click();
+    } else {
+      const byText = page.getByRole("button", { name: /^Saved$/ }).first();
+      if (!(await byText.count())) throw new Error('could not find the "Saved" button in Google Maps');
+      await byText.click();
+    }
+  }
+
+  await page.waitForTimeout(2000);
+  return page.locator("body").innerText();
+}
+
 async function findSavePopup(page) {
   const dialog = page.getByRole("dialog");
   if (await dialog.count()) return dialog.last();

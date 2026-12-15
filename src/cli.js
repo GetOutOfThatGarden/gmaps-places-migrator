@@ -3,19 +3,22 @@ import { parseArgs } from "node:util";
 import { loadTakeout } from "./lib/takeout.js";
 import { buildPlan } from "./lib/plan.js";
 import { isDone, loadProgress, markDone, markFailed, saveProgress } from "./lib/progress.js";
-import { connectToChrome, openMapsTab, savePlaceToList } from "./browser/maps.js";
+import { parseSavedPanel, sharedTargetCollisions } from "./lib/savedPanel.js";
+import { connectToChrome, openMapsTab, openSavedPanel, savePlaceToList } from "./browser/maps.js";
 
 const HELP = `gmaps-places-migrator
 
 Usage:
   node src/cli.js check [--port 9222]
   node src/cli.js plan [--old data/old] [--new data/new]
+  node src/cli.js preflight [--port 9222]
   node src/cli.js import [--old data/old] [--new data/new] [options]
 
 Import options:
   --list <name>     Only process one source list (case-insensitive)
   --limit <n>       Stop after n places (useful for a pilot run)
   --dry-run         Print what would be done without opening Chrome
+  --skip-preflight  Do not check for shared/followed list name collisions
   --port <n>        Chrome remote debugging port (default 9222)
   --progress <f>    Checkpoint file (default progress.json)
   --retries <n>     Retries per place (default 2)
@@ -32,6 +35,7 @@ const { values, positionals } = parseArgs({
     list: { type: "string" },
     limit: { type: "string" },
     "dry-run": { type: "boolean", default: false },
+    "skip-preflight": { type: "boolean", default: false },
     port: { type: "string", default: "9222" },
     progress: { type: "string", default: "progress.json" },
     retries: { type: "string", default: "2" },
@@ -99,6 +103,56 @@ async function runCheck() {
   await browser.close();
 }
 
+function migrationListNames(plan) {
+  const names = new Set(["Starred places"]);
+  for (const list of plan.lists) {
+    names.add(list.name);
+    if (list.targetList) names.add(list.targetList);
+  }
+  return [...names];
+}
+
+/** Hard gate: refuse to import while a target name is a shared/followed list. */
+async function runPreflight(plan) {
+  const names = migrationListNames(plan);
+
+  const browser = await connectToChrome(Number(values.port));
+  let text;
+  try {
+    const page = await openMapsTab(browser);
+    try {
+      text = await openSavedPanel(page);
+    } finally {
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+
+  const entries = parseSavedPanel(text);
+  const collisions = sharedTargetCollisions(names, entries);
+
+  console.log("Lists visible in the target account:");
+  if (!entries.length) {
+    console.log("  (none read - is the Saved panel open in the Chrome window?)");
+  }
+  for (const entry of entries) {
+    const count = entry.count === null ? "" : ` (${entry.count})`;
+    console.log(`  ${pad(entry.visibility, 9)} ${entry.name}${count}`);
+  }
+
+  if (collisions.length) {
+    console.log("\n⚠ These names are also SHARED or FOLLOWED lists:");
+    for (const name of collisions) console.log(`  - ${name}`);
+    console.log("\nLeave/unfollow them first (three-dot menu → Leave list) so the");
+    console.log("importer cannot write into another account's list. Nothing was imported.");
+  } else {
+    console.log("\nOK: no shared or followed list collides with a list we are importing.");
+  }
+
+  return { entries, collisions };
+}
+
 async function runImport() {
   const { plan } = loadPlan();
   printPlan(plan);
@@ -138,6 +192,15 @@ async function runImport() {
   }
 
   if (!todo.length) return;
+
+  if (!values["skip-preflight"]) {
+    const { collisions } = await runPreflight(plan);
+    if (collisions.length) {
+      process.exitCode = 1;
+      return;
+    }
+    console.log("");
+  }
 
   const browser = await connectToChrome(Number(values.port));
   const page = await openMapsTab(browser);
@@ -200,6 +263,8 @@ async function main() {
     await runCheck();
   } else if (command === "plan") {
     printPlan(loadPlan().plan);
+  } else if (command === "preflight") {
+    await runPreflight(loadPlan().plan);
   } else if (command === "import") {
     await runImport();
   } else {
