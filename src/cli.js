@@ -23,6 +23,8 @@ Import options:
   --dry-run         Print what would be done without opening Chrome
   --skip-preflight  Do not check for shared/followed list name collisions
   --skip-starred    Do not import starred places (they cannot hold notes)
+  --starred-list <name>  Import starred places into this normal list instead of
+                    "Starred places" (so their comments are preserved)
   --ignore-progress Re-process places even if the checkpoint says they are done
   --port <n>        Chrome remote debugging port (default 9222)
   --progress <f>    Checkpoint file (default progress.json)
@@ -42,6 +44,7 @@ const { values, positionals } = parseArgs({
     "dry-run": { type: "boolean", default: false },
     "skip-preflight": { type: "boolean", default: false },
     "skip-starred": { type: "boolean", default: false },
+    "starred-list": { type: "string" },
     "ignore-progress": { type: "boolean", default: false },
     port: { type: "string", default: "9222" },
     progress: { type: "string", default: "progress.json" },
@@ -111,7 +114,7 @@ async function runCheck() {
 }
 
 function migrationListNames(plan) {
-  const names = new Set(["Starred places"]);
+  const names = new Set([values["starred-list"] ?? "Starred places"]);
   for (const list of plan.lists) {
     names.add(list.name);
     if (list.targetList) names.add(list.targetList);
@@ -196,9 +199,19 @@ async function runExportFailures() {
 }
 
 async function runCreateLists() {
-  const { plan } = loadPlan();
+  const { plan, currentData } = loadPlan();
   let missing = plan.lists.filter((list) => !list.targetList).map((list) => list.name);
-  if (values.list) missing = missing.filter((name) => name.toLowerCase() === values.list.toLowerCase());
+  if (values.list) {
+    const wanted = values.list.toLowerCase();
+    missing = missing.filter((name) => name.toLowerCase() === wanted);
+  }
+
+  if (values["starred-list"]) {
+    const wanted = values["starred-list"];
+    const exists = [...currentData.lists.keys()].some((name) => name.toLowerCase() === wanted.toLowerCase());
+    const queued = missing.some((name) => name.toLowerCase() === wanted.toLowerCase());
+    if (!exists && !queued) missing.push(wanted);
+  }
 
   if (!missing.length) {
     console.log("All lists already exist in the target account.");
@@ -241,9 +254,13 @@ async function runImport() {
     }
   }
   if (!values["skip-starred"]) {
+    const starredTarget = values["starred-list"] ?? "Starred places";
     for (const place of plan.starred.places) {
-      if (place.status === "import" || place.status === "add-note") {
-        queue.push({ listName: "Starred places", targetList: "Starred places", place });
+      const wanted = values["starred-list"]
+        ? true
+        : place.status === "import" || place.status === "add-note";
+      if (wanted) {
+        queue.push({ listName: starredTarget, targetList: starredTarget, place });
       }
     }
   }
