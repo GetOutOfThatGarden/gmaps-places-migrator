@@ -23,6 +23,7 @@ Import options:
   --dry-run         Print what would be done without opening Chrome
   --skip-preflight  Do not check for shared/followed list name collisions
   --skip-starred    Do not import starred places (they cannot hold notes)
+  --ignore-progress Re-process places even if the checkpoint says they are done
   --port <n>        Chrome remote debugging port (default 9222)
   --progress <f>    Checkpoint file (default progress.json)
   --retries <n>     Retries per place (default 2)
@@ -41,6 +42,7 @@ const { values, positionals } = parseArgs({
     "dry-run": { type: "boolean", default: false },
     "skip-preflight": { type: "boolean", default: false },
     "skip-starred": { type: "boolean", default: false },
+    "ignore-progress": { type: "boolean", default: false },
     port: { type: "string", default: "9222" },
     progress: { type: "string", default: "progress.json" },
     retries: { type: "string", default: "2" },
@@ -247,7 +249,9 @@ async function runImport() {
   }
 
   const progress = loadProgress(values.progress);
-  const todo = queue.filter((item) => !isDone(progress, item.listName, item.place.key));
+  const todo = queue.filter(
+    (item) => values["ignore-progress"] || !isDone(progress, item.listName, item.place.key)
+  );
   console.log(`\nPlaces to process: ${todo.length} (already done: ${queue.length - todo.length})\n`);
 
   if (values["dry-run"]) {

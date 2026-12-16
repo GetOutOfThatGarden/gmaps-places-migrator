@@ -221,8 +221,22 @@ export async function savePlaceToList(page, { url, listName, note, createList = 
 
   const checked = (await row.getAttribute("aria-checked")) === "true";
   if (!checked) {
+    const labelBefore = await saveButton.getAttribute("aria-label");
     await row.click();
-    await page.waitForTimeout(1000);
+    // The save menu closes on success; the Save button label reflects it.
+    const stuck = await page
+      .waitForFunction(
+        ([before]) => {
+          const button = document.querySelector('button[aria-label^="Save" i]');
+          const label = button?.getAttribute("aria-label") ?? "";
+          return label !== before && /^Saved/.test(label);
+        },
+        [labelBefore],
+        { timeout: 8000 }
+      )
+      .then(() => true)
+      .catch(() => false);
+    if (!stuck) return { status: "failed", reason: "save click did not stick" };
   }
 
   let noteResult = { status: "none" };
