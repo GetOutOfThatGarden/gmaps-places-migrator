@@ -132,14 +132,11 @@ Common symptoms and fixes: [`docs/troubleshooting.md`](docs/troubleshooting.md).
 
 ## Sponsor this project
 
-<!-- TODO: replace SPONSORS_URL and KOFI_URL when the links are ready -->
-
 This took weeks of engineering across several rewrites - mostly spent fighting Google Maps' ever-changing interface so you don't have to. It moved 1,500+ saved places, lists and notes where Google offers no transfer at all.
 
 If it saved you a weekend of clicking (or rescued your lists before you closed an old account), sponsorship keeps it maintained:
 
-- [GitHub Sponsors](SPONSORS_URL)
-- [Ko-fi](KOFI_URL)
+- [GitHub Sponsors](https://github.com/sponsors/GetOutOfThatGarden)
 
 It's MIT-licensed and free to use either way. Thanks for your help.
 
