@@ -221,6 +221,7 @@ export async function savePlaceToList(page, { url, listName, note, createList = 
 
   const checked = (await row.getAttribute("aria-checked")) === "true";
   if (!checked) {
+    const saveButton = page.locator('button[aria-label^="Save" i]').first();
     const labelBefore = await saveButton.getAttribute("aria-label");
     await row.click();
     // The save menu closes on success; the Save button label reflects it.
