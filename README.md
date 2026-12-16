@@ -17,6 +17,8 @@ Google offers no transfer, import or merge for Maps data. This tool takes a Goog
 | Reviews and photos | ❌ | Google does not allow transferring contributions between accounts; re-posting can be flagged as spam |
 | Timeline, Home/Work labels, Local Guide points | ❌ | Bound to the account |
 
+**Not for moving reviews:** if you're a Local Guide hoping to transfer reviews, photos or points, this tool can't help - Google doesn't allow contributions to move between accounts. It only migrates saved lists, places and notes.
+
 ## Requirements
 
 - Node.js 20+
