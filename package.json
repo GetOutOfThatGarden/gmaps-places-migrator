@@ -1,9 +1,26 @@
 {
   "name": "gmaps-places-migrator",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
-  "description": "Migrate Google Maps saved lists between Google accounts using Takeout exports and Chrome CDP automation",
+  "description": "Move Google Maps saved lists, places and notes between Google accounts using Takeout exports and Chrome CDP automation",
+  "license": "MIT",
+  "author": "Niall Harrington",
+  "homepage": "https://github.com/GetOutOfThatGarden/gmaps-places-migrator",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GetOutOfThatGarden/gmaps-places-migrator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/GetOutOfThatGarden/gmaps-places-migrator/issues"
+  },
+  "keywords": [
+    "google-maps",
+    "takeout",
+    "saved-places",
+    "account-migration",
+    "playwright",
+    "cli"
+  ],
   "scripts": {
     "test": "node --test",
     "check": "node src/cli.js check",

@@ -56,6 +56,7 @@ const { values, positionals } = parseArgs({
   },
 });
 
+const REPO_URL = "https://github.com/GetOutOfThatGarden/gmaps-places-migrator";
 const command = positionals[0] ?? "help";
 const pad = (value, width) => String(value).padEnd(width).slice(0, width);
 const truncate = (value, width) => (value.length > width ? `${value.slice(0, width - 1)}…` : value);
@@ -343,6 +344,12 @@ async function runImport() {
   console.log("\nSummary:");
   for (const [status, count] of Object.entries(counts)) console.log(`  ${pad(status, 16)} ${count}`);
   console.log(`\nCheckpoint: ${values.progress} (rerun to resume)`);
+
+  if (processed > 0) {
+    console.log("\nThanks for using gmaps-places-migrator.");
+    console.log("If it saved you time, a ⭐ on the repo or a small donation keeps it maintained:");
+    console.log(`  ${REPO_URL}`);
+  }
 }
 
 async function main() {
