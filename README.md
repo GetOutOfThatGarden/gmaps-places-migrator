@@ -19,6 +19,13 @@ Google offers no transfer, import or merge for Maps data. This tool takes a Goog
 
 **Not for moving reviews:** if you're a Local Guide hoping to transfer reviews, photos or points, this tool can't help - Google doesn't allow contributions to move between accounts. It only migrates saved lists, places and notes.
 
+### Starred places are special
+
+- **The Starred list has no note field.** Comments attached to starred places in Takeout cannot move with them. Import them into a normal list instead (`--starred-list "Starred (imported)"`), where notes work.
+- **Takeout does not export dropped pins** (coordinate-only stars), so a fresh Takeout diff will report starred places as "missing" even when they are still saved. Check in the Maps UI before assuming one is lost.
+- **Repeated stars collapse.** The same place starred many times over the years is one entry after dedupe.
+- Starred entries are saved as ordinary places; Google offers no bulk transfer for them either.
+
 ## Requirements
 
 - Node.js 20+
