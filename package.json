@@ -1,4 +1,5 @@
 {
+  "funding": "https://github.com/sponsors/GetOutOfThatGarden",
   "name": "gmaps-places-migrator",
   "version": "0.1.0",
   "type": "module",
